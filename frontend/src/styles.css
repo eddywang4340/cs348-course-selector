@@ -299,3 +299,26 @@ button.preset:hover {
   background: #d4eeea;
   color: #1f6f66;
 }
+
+.status-select {
+  background: #fff;
+  border: 1px solid #ded5c7;
+  border-radius: 0.5rem;
+  color: #1d2622;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.25rem 0.4rem;
+}
+
+button.remove {
+  background: transparent;
+  border: 1px solid #e76f51;
+  color: #c9543a;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.7rem;
+}
+
+button.remove:hover {
+  background: #e76f51;
+  color: #fffaf3;
+}

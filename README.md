@@ -7,8 +7,10 @@
 | 1 (R6) | Search a course by subject and catalog number | `GET /api/courses/search?subject=&catalog_number=` | `CourseSearchFeature` |
 | 2 (R7) | Show a course's prerequisites and anti-requisites (anti-reqs are matched on either side of the stored pair, using the optimized `UNION ALL` query from R7-c) | `GET /api/courses/requisites?subject=&catalog_number=` | `RequisitesFeature` |
 | 3 (R8) | Mark a course on a user's checklist as completed, telling apart "completed", "already completed", and "not on your checklist" | `POST /api/checklist/complete` (JSON body `user_id`, `subject`, `catalog_number`), plus `GET /api/checklist?user_id=` to display the checklist | `CompleteCourseFeature` |
+| 4 (R9) | Add a course to a user's checklist with a status, change a course's status, or remove it ("Course not found" / "already on your checklist" / "not on your checklist" are handled) | `POST /api/checklist/add`, `POST /api/checklist/update`, `POST /api/checklist/remove` | `ManageChecklistFeature` |
+| 5 (R10) | List the courses a user is eligible to take (prerequisite groups met, not already taken, no anti-requisite taken, minimum term reached) | `GET /api/eligible?user_id=` | `EligibleCoursesFeature` |
 
-Feature 3 changes data; run `./scripts/setup-db.sh` to reset it.
+Features 3 and 4 change data; run `./scripts/setup-db.sh` to reset it.
 
 ## Running the application
 
