@@ -102,7 +102,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
   const [errors, setErrors] = useState({});
   const [busySlot, setBusySlot] = useState(null);
   const [loadError, setLoadError] = useState('');
-  // Pop-up confirmation after a course is added, completed or deleted.
+  // Pop-up confirmation after a course is added, updated, completed or deleted.
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
@@ -230,7 +230,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
       const otherSlot = existing && slotOfCourse.get(existing.course_id);
       if (otherSlot && otherSlot !== slot.id) {
         const label = EVERY_SLOT.find((s) => s.id === otherSlot).label;
-        setError(slot.id, `${code} is already used for "${label}". Change or remove it there first.`);
+        setError(slot.id, `${code} is already on your checklist.`);
         return;
       }
 
@@ -272,6 +272,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
         return { ...prev, assign: { ...assign, [slot.id]: code } };
       });
       if (!existing && !current) showToast(`Course added successfully (${code})`);
+      else if (current) showToast(`Course updated successfully (${code})`);
       onDataChange();
     } catch {
       setError(slot.id, 'Could not read a response from the backend.');

@@ -827,7 +827,7 @@ button.clear-slot:hover {
   width: 100%;
 }
 
-/* Pop-up confirmation on the checklist (added / completed / deleted). */
+/* Pop-up confirmation on the checklist (added / updated / completed / deleted). */
 .toast {
   animation: toast-in 180ms ease-out;
   background: #1f6f66;
@@ -853,4 +853,9 @@ button.clear-slot:hover {
     opacity: 1;
     transform: translate(-50%, 0);
   }
+}
+
+/* Search box above the eligible-courses list. */
+.eligible-search {
+  margin-top: 0.75rem;
 }

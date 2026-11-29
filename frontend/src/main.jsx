@@ -241,6 +241,9 @@ const USERS = [
 // the one selected on the checklist (the "Student" dropdown in the main view).
 function EligibleCoursesFeature({ userId, dataVersion }) {
   const [courses, setCourses] = useState(null);
+  // Search within the eligible list (filters the R10 results in the browser).
+  const [subjectFilter, setSubjectFilter] = useState('');
+  const [catalogFilter, setCatalogFilter] = useState('');
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -274,6 +277,17 @@ function EligibleCoursesFeature({ userId, dataVersion }) {
     loadEligible(userId);
   }
 
+  // Subject and catalog number match from the start, ignoring case, so
+  // "cs" + "3" lists CS 3xx courses.
+  const subjectQuery = subjectFilter.trim().toUpperCase();
+  const catalogQuery = catalogFilter.trim().toUpperCase();
+  const isFiltering = subjectQuery !== '' || catalogQuery !== '';
+  const shownCourses = (courses || []).filter(
+    (row) =>
+      row.subject.toUpperCase().startsWith(subjectQuery) &&
+      row.catalog_number.toUpperCase().startsWith(catalogQuery),
+  );
+
   return (
     <section className="feature" aria-labelledby="feature-5">
       <h2 id="feature-5" className="feature-title">Courses I am eligible to take</h2>
@@ -293,10 +307,34 @@ function EligibleCoursesFeature({ userId, dataVersion }) {
       {courses && (
         <article className="course-result">
           <h3>
+            {isFiltering ? `${shownCourses.length} of ` : ''}
             {courses.length} eligible course{courses.length === 1 ? '' : 's'}
           </h3>
+          {courses.length > 0 && (
+            <form className="search-form eligible-search" onSubmit={(event) => event.preventDefault()}>
+              <label>
+                Subject
+                <input
+                  value={subjectFilter}
+                  onChange={(event) => setSubjectFilter(event.target.value)}
+                  placeholder="e.g. CS"
+                  autoCapitalize="characters"
+                />
+              </label>
+              <label>
+                Catalog number
+                <input
+                  value={catalogFilter}
+                  onChange={(event) => setCatalogFilter(event.target.value)}
+                  placeholder="e.g. 3"
+                />
+              </label>
+            </form>
+          )}
           {courses.length === 0 ? (
             <p className="empty">No courses are currently eligible.</p>
+          ) : shownCourses.length === 0 ? (
+            <p className="empty">No eligible courses match this search.</p>
           ) : (
             <div className="checklist-scroll">
               <table className="checklist">
@@ -309,7 +347,7 @@ function EligibleCoursesFeature({ userId, dataVersion }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {courses.map((row) => (
+                  {shownCourses.map((row) => (
                     <tr key={row.course_id}>
                       <td className="code">
                         {row.subject} {row.catalog_number}
