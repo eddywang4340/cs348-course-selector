@@ -20,7 +20,7 @@ import {
 
 export const CHECKLIST_STATUSES = {
   completed: 'Completed',
-  in_progress: 'Taking',
+  in_progress: 'In Progress',
   planned: 'Planned',
 };
 
@@ -86,7 +86,7 @@ function SectionProgress({ rows, required, countOnly }) {
         {show(totals.completed)} / {show(required)}
         {noun} completed
       </span>
-      {totals.in_progress > 0 && <span className="chip chip-in_progress">{show(totals.in_progress)} taking</span>}
+      {totals.in_progress > 0 && <span className="chip chip-in_progress">{show(totals.in_progress)} in progress</span>}
       {totals.planned > 0 && <span className="chip chip-planned">{show(totals.planned)} planned</span>}
     </div>
   );
@@ -102,6 +102,16 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
   const [errors, setErrors] = useState({});
   const [busySlot, setBusySlot] = useState(null);
   const [loadError, setLoadError] = useState('');
+  // Pop-up confirmation after a course is added, completed or deleted.
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const showToast = (message) => setToast({ id: Date.now(), message });
   const [depthSubjects, setDepthSubjects] = useState([]);
   const [alternatives, setAlternatives] = useState({});
 
@@ -261,6 +271,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
         const assign = Object.fromEntries(Object.entries(prev.assign).filter(([, c]) => c !== code));
         return { ...prev, assign: { ...assign, [slot.id]: code } };
       });
+      if (!existing && !current) showToast(`Course added successfully (${code})`);
       onDataChange();
     } catch {
       setError(slot.id, 'Could not read a response from the backend.');
@@ -284,6 +295,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
             })
           : await postJson('/api/checklist/update', { user_id: userId, course_id: row.course_id, status });
       if (!ok) setError(slot.id, 'Could not update the status.');
+      else if (status === 'completed') showToast(`Course completed successfully (${codeOf(row)})`);
       onDataChange();
     } finally {
       setBusySlot(null);
@@ -302,6 +314,7 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
         catalog_number: row.catalog_number,
       });
       if (!ok) setError(slot.id, data.message || 'Could not remove this course.');
+      else showToast(`Course deleted successfully (${code})`);
       updatePrefs((current) => {
         const assign = { ...current.assign };
         delete assign[slot.id];
@@ -522,6 +535,11 @@ export default function DegreeChecklist({ users, userId, onUserChange, dataVersi
 
   return (
     <div className="degree-checklist">
+      {toast && (
+        <div key={toast.id} className="toast" role="status" aria-live="polite">
+          {toast.message}
+        </div>
+      )}
       <header className="checklist-header">
         <div>
           <h1 className="checklist-heading">2023-2024 Bachelor of Computer Science Checklist</h1>

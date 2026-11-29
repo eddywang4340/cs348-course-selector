@@ -826,3 +826,31 @@ button.clear-slot:hover {
   min-width: 0;
   width: 100%;
 }
+
+/* Pop-up confirmation on the checklist (added / completed / deleted). */
+.toast {
+  animation: toast-in 180ms ease-out;
+  background: #1f6f66;
+  border-radius: 0.75rem;
+  bottom: 1.5rem;
+  box-shadow: 0 0.75rem 2rem rgb(29 38 34 / 25%);
+  color: #fffaf3;
+  font-weight: 700;
+  left: 50%;
+  max-width: calc(100vw - 2rem);
+  padding: 0.8rem 1.2rem;
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 50;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
