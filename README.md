@@ -2,15 +2,15 @@
 
 ## Implemented features
 
-| Feature | What it does | Backend endpoint ([backend/app.py](backend/app.py)) | Frontend component ([frontend/src/main.jsx](frontend/src/main.jsx)) |
+| Feature | What it does | Backend endpoint ([backend/app.py](backend/app.py)) | Frontend component |
 |---|---|---|---|
-| 1 (R6) | Search a course by subject and catalog number | `GET /api/courses/search?subject=&catalog_number=` | `CourseSearchFeature` |
-| 2 (R7) | Show a course's prerequisites and anti-requisites (anti-reqs are matched on either side of the stored pair, using the optimized `UNION ALL` query from R7-c) | `GET /api/courses/requisites?subject=&catalog_number=` | `RequisitesFeature` |
-| 3 (R8) | Mark a course on a user's checklist as completed, telling apart "completed", "already completed", and "not on your checklist" | `POST /api/checklist/complete` (JSON body `user_id`, `subject`, `catalog_number`), plus `GET /api/checklist?user_id=` to display the checklist | `CompleteCourseFeature` |
-| 4 (R9) | Add a course to a user's checklist with a status, change a course's status, or remove it ("Course not found" / "already on your checklist" / "not on your checklist" are handled) | `POST /api/checklist/add`, `POST /api/checklist/update`, `POST /api/checklist/remove` | `ManageChecklistFeature` |
-| 5 (R10) | List the courses a user is eligible to take (prerequisite groups met, not already taken, no anti-requisite taken, minimum term reached) | `GET /api/eligible?user_id=` | `EligibleCoursesFeature` |
+| R6 | Search a course by subject and catalog number | `GET /api/courses/search?subject=&catalog_number=` | `CourseSearchFeature` |
+| R7 | Show a course's prerequisites and anti-requisites | `GET /api/courses/requisites?subject=&catalog_number=` | `RequisitesFeature` |
+| R8 | Mark a course on a user's checklist as completed | `POST /api/checklist/complete` | `DegreeChecklist` |
+| R9 | Add a course to a user's checklist, update a course's status, or remove the course | `POST /api/checklist/add`, `POST /api/checklist/update`, `POST /api/checklist/remove` | `DegreeChecklist` |
+| R10 | List the courses a user is eligible to take | `GET /api/eligible?user_id=` | `EligibleCoursesFeature` |
 
-Features 3 and 4 change data; run `./scripts/setup-db.sh` to reset it.
+R8 and R9 change data; run `./scripts/setup-db.sh` to reset it.
 
 ## Running the application
 
@@ -48,9 +48,23 @@ npm run dev
 
 ### 4. Use the app
 
-Open the frontend URL printed by `npm run dev` (typically `http://localhost:5173`). Each implemented feature (see the table above) is shown as its own row: type in the inputs, or click a **Try:** preset to run one of the report's test cases. If the backend or database is misconfigured, the page shows "Could not read a response from the backend."
+Open the frontend URL printed by `npm run dev` (typically `http://localhost:5173`). The page has two parts:
+
+
+**The 2023-2024 BCS checklist:** Pick a student in the "Student" dropdown. Students can perform the following functionalities: 
+- Choose a course from a dropdown for fixed courses or a text input 
+- Update course status (completed, in progress, planned)
+- × button to remove courses
+
+**A sidebar:** search any course, fetch a course's prerequisites and anti-requisites, and list the courses the selected student is eligible to take.
+
+If the backend or database is misconfigured, the page shows "Could not read a response from the backend."
 
 The Milestone 0 toy table (`backend/schema.sql`, `backend/seed.sql`) and its `GET /api/hello` endpoint are kept only as the original connection test; the features above do not use them.
+
+#### End-to-end checklist queries
+
+The checklist also uses demo-only queries in the e2e/ folder (described in e2e/README.md). The backend loads them at startup, so this folder must be present.
 
 ## Local MySQL Database Setup
 
