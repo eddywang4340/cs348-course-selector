@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import DegreeChecklist from './checklist/DegreeChecklist.jsx';
 
 // Feature R6: search a course by subject and catalog number.
 function CourseSearchFeature() {
@@ -44,7 +45,6 @@ function CourseSearchFeature() {
 
   return (
     <section className="feature" aria-labelledby="feature-1">
-      <p className="eyebrow">Feature 1 · R6</p>
       <h2 id="feature-1" className="feature-title">Search a course</h2>
       <form className="search-form" onSubmit={handleSearch}>
         <label>
@@ -68,9 +68,11 @@ function CourseSearchFeature() {
           {isLoading ? 'Searching...' : 'Search'}
         </button>
       </form>
-      <p className="status" role="status" aria-live="polite">
-        {message}
-      </p>
+      {message && (
+        <p className="status" role="status" aria-live="polite">
+          {message}
+        </p>
+      )}
       {course && (
         <article className="course-result">
           <h3>
@@ -175,7 +177,6 @@ function RequisitesFeature() {
 
   return (
     <section className="feature" aria-labelledby="feature-2">
-      <p className="eyebrow">Feature 2 · R7</p>
       <h2 id="feature-2" className="feature-title">Prerequisites &amp; anti-requisites</h2>
       <form className="search-form" onSubmit={handleSubmit}>
         <label>
@@ -199,24 +200,11 @@ function RequisitesFeature() {
           {isLoading ? 'Loading...' : 'Fetch requisites'}
         </button>
       </form>
-      <div className="presets">
-        <span>Try:</span>
-        {REQUISITE_PRESETS.map((preset) => (
-          <button
-            key={`${preset.subject}${preset.catalogNumber}`}
-            type="button"
-            className="preset"
-            title={preset.hint}
-            disabled={isLoading}
-            onClick={() => handlePreset(preset)}
-          >
-            {preset.subject} {preset.catalogNumber}
-          </button>
-        ))}
-      </div>
-      <p className="status" role="status" aria-live="polite">
-        {message}
-      </p>
+      {message && (
+        <p className="status" role="status" aria-live="polite">
+          {message}
+        </p>
+      )}
       {result && (
         <article className="course-result">
           <h3>
@@ -243,441 +231,15 @@ function RequisitesFeature() {
   );
 }
 
-// Feature R8: mark a course on a user's checklist as completed.
 // The two users in the database, hard-coded for the demo.
 const USERS = [
   { id: 1, username: 'y84huang' },
   { id: 2, username: 'j45smith' },
 ];
 
-// Quick-pick presets, each one exercising a test case from the report.
-const COMPLETE_PRESETS = [
-  { userId: 1, subject: 'CS', catalogNumber: '349', hint: 'planned -> completed' },
-  { userId: 1, subject: 'CS', catalogNumber: '350', hint: 'already completed' },
-  { userId: 2, subject: 'CS', catalogNumber: '136', hint: 'in progress -> completed' },
-  { userId: 2, subject: 'CS', catalogNumber: '348', hint: 'not on checklist' },
-];
-
-const STATUS_LABELS = {
-  planned: 'Planned',
-  in_progress: 'In progress',
-  completed: 'Completed',
-};
-
-function CompleteCourseFeature({ dataVersion, onDataChange }) {
-  const [userId, setUserId] = useState(1);
-  const [subject, setSubject] = useState('CS');
-  const [catalogNumber, setCatalogNumber] = useState('349');
-  const [checklist, setChecklist] = useState([]);
-  const [highlight, setHighlight] = useState('');
-  const [message, setMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-
-  async function loadChecklist(id) {
-    try {
-      const response = await fetch(`/api/checklist?user_id=${id}`);
-      if (!response.ok) {
-        throw new Error(`Request failed with status ${response.status}`);
-      }
-      const data = await response.json();
-      setChecklist(data.checklist);
-    } catch {
-      setMessage('Could not read a response from the backend.');
-    }
-  }
-
-  // Reload when the user changes, or when another feature edits the checklist.
-  useEffect(() => {
-    loadChecklist(userId);
-  }, [userId, dataVersion]);
-
-  async function markCompleted(id, subjectValue, catalogValue) {
-    setIsLoading(true);
-    setMessage('');
-    setHighlight(`${subjectValue.trim().toUpperCase()} ${catalogValue.trim().toUpperCase()}`);
-
-    try {
-      const response = await fetch('/api/checklist/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: id,
-          subject: subjectValue,
-          catalog_number: catalogValue,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok && response.status !== 404) {
-        throw new Error(`Request failed with status ${response.status}`);
-      }
-      setMessage(data.message);
-      await loadChecklist(id);
-      if (data.outcome === 'completed') {
-        onDataChange();
-      }
-    } catch {
-      setMessage('Could not read a response from the backend.');
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    markCompleted(userId, subject, catalogNumber);
-  }
-
-  function handlePreset(preset) {
-    setUserId(preset.userId);
-    setSubject(preset.subject);
-    setCatalogNumber(preset.catalogNumber);
-    markCompleted(preset.userId, preset.subject, preset.catalogNumber);
-  }
-
-  const username = USERS.find((user) => user.id === userId)?.username;
-
-  return (
-    <section className="feature" aria-labelledby="feature-3">
-      <p className="eyebrow">Feature 3 · R8</p>
-      <h2 id="feature-3" className="feature-title">Mark a checklist course as completed</h2>
-      <form className="search-form" onSubmit={handleSubmit}>
-        <label>
-          User
-          <select
-            value={userId}
-            onChange={(event) => {
-              setUserId(Number(event.target.value));
-              setMessage('');
-              setHighlight('');
-            }}
-          >
-            {USERS.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.username}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Subject
-          <input
-            value={subject}
-            onChange={(event) => setSubject(event.target.value)}
-            autoCapitalize="characters"
-            required
-          />
-        </label>
-        <label>
-          Catalog number
-          <input
-            value={catalogNumber}
-            onChange={(event) => setCatalogNumber(event.target.value)}
-            required
-          />
-        </label>
-        <button type="submit" disabled={isLoading}>
-          {isLoading ? 'Saving...' : 'Mark completed'}
-        </button>
-      </form>
-      <div className="presets">
-        <span>Try:</span>
-        {COMPLETE_PRESETS.map((preset) => (
-          <button
-            key={`${preset.userId}${preset.subject}${preset.catalogNumber}`}
-            type="button"
-            className="preset"
-            title={preset.hint}
-            disabled={isLoading}
-            onClick={() => handlePreset(preset)}
-          >
-            {USERS.find((user) => user.id === preset.userId).username} · {preset.subject}{' '}
-            {preset.catalogNumber}
-          </button>
-        ))}
-      </div>
-      <p className="status" role="status" aria-live="polite">
-        {message}
-      </p>
-      <article className="course-result">
-        <h3>
-          {username}&apos;s checklist ({checklist.length} courses)
-        </h3>
-        <div className="checklist-scroll">
-          <table className="checklist">
-            <thead>
-              <tr>
-                <th>Course</th>
-                <th>Title</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {checklist.map((row) => {
-                const code = `${row.subject} ${row.catalog_number}`;
-                return (
-                  <tr key={row.course_id} className={code === highlight ? 'highlight' : ''}>
-                    <td className="code">{code}</td>
-                    <td>{row.title}</td>
-                    <td>
-                      <span className={`badge badge-${row.status}`}>
-                        {STATUS_LABELS[row.status] ?? row.status}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </article>
-    </section>
-  );
-}
-
-async function postJson(url, body) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json();
-  return { ok: response.ok, status: response.status, data };
-}
-
-function UserSelect({ value, onChange }) {
-  return (
-    <label>
-      User
-      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
-        {USERS.map((user) => (
-          <option key={user.id} value={user.id}>
-            {user.username}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-// Feature R9: add, update, or remove a course on a user's checklist.
-// Quick-pick presets for the "add" form, each one a test case from the report.
-const ADD_PRESETS = [
-  { userId: 2, subject: 'CS', catalogNumber: '245', status: 'in_progress', hint: 'added' },
-  { userId: 2, subject: 'CS', catalogNumber: '136', status: 'planned', hint: 'already on checklist' },
-  { userId: 2, subject: 'CS', catalogNumber: '999', status: 'planned', hint: 'course not found' },
-];
-
-function ManageChecklistFeature({ dataVersion, onDataChange }) {
-  const [userId, setUserId] = useState(2);
-  const [subject, setSubject] = useState('CS');
-  const [catalogNumber, setCatalogNumber] = useState('245');
-  const [status, setStatus] = useState('planned');
-  const [checklist, setChecklist] = useState([]);
-  const [message, setMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-
-  async function loadChecklist(id) {
-    try {
-      const response = await fetch(`/api/checklist?user_id=${id}`);
-      if (!response.ok) {
-        throw new Error(`Request failed with status ${response.status}`);
-      }
-      const data = await response.json();
-      setChecklist(data.checklist);
-    } catch {
-      setMessage('Could not read a response from the backend.');
-    }
-  }
-
-  useEffect(() => {
-    loadChecklist(userId);
-  }, [userId, dataVersion]);
-
-  // Runs one checklist change, shows the backend's message, and tells the other
-  // features to reload if anything changed.
-  async function runChange(url, body) {
-    setIsLoading(true);
-    setMessage('');
-    try {
-      const { ok, status: code, data } = await postJson(url, body);
-      if (!ok && ![404, 409].includes(code)) {
-        throw new Error(`Request failed with status ${code}`);
-      }
-      setMessage(data.message);
-      if (ok) {
-        onDataChange();
-      }
-    } catch {
-      setMessage('Could not read a response from the backend.');
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  function addCourse(id, subjectValue, catalogValue, statusValue) {
-    runChange('/api/checklist/add', {
-      user_id: id,
-      subject: subjectValue,
-      catalog_number: catalogValue,
-      status: statusValue,
-    });
-  }
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    addCourse(userId, subject, catalogNumber, status);
-  }
-
-  function handlePreset(preset) {
-    setUserId(preset.userId);
-    setSubject(preset.subject);
-    setCatalogNumber(preset.catalogNumber);
-    setStatus(preset.status);
-    addCourse(preset.userId, preset.subject, preset.catalogNumber, preset.status);
-  }
-
-  function updateStatus(row, newStatus) {
-    runChange('/api/checklist/update', {
-      user_id: userId,
-      course_id: row.course_id,
-      status: newStatus,
-    });
-  }
-
-  function removeCourse(row) {
-    const code = `${row.subject} ${row.catalog_number}`;
-    if (!window.confirm(`Remove ${code} from your checklist?`)) {
-      return;
-    }
-    runChange('/api/checklist/remove', {
-      user_id: userId,
-      subject: row.subject,
-      catalog_number: row.catalog_number,
-    });
-  }
-
-  const username = USERS.find((user) => user.id === userId)?.username;
-
-  return (
-    <section className="feature" aria-labelledby="feature-4">
-      <p className="eyebrow">Feature 4 · R9</p>
-      <h2 id="feature-4" className="feature-title">Add, update, or remove checklist courses</h2>
-      <form className="search-form" onSubmit={handleSubmit}>
-        <UserSelect
-          value={userId}
-          onChange={(id) => {
-            setUserId(id);
-            setMessage('');
-          }}
-        />
-        <label>
-          Subject
-          <input
-            value={subject}
-            onChange={(event) => setSubject(event.target.value)}
-            autoCapitalize="characters"
-            required
-          />
-        </label>
-        <label>
-          Catalog number
-          <input
-            value={catalogNumber}
-            onChange={(event) => setCatalogNumber(event.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Status
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={isLoading}>
-          {isLoading ? 'Saving...' : 'Add course'}
-        </button>
-      </form>
-      <div className="presets">
-        <span>Try:</span>
-        {ADD_PRESETS.map((preset) => (
-          <button
-            key={`${preset.userId}${preset.subject}${preset.catalogNumber}`}
-            type="button"
-            className="preset"
-            title={preset.hint}
-            disabled={isLoading}
-            onClick={() => handlePreset(preset)}
-          >
-            {USERS.find((user) => user.id === preset.userId).username} · add {preset.subject}{' '}
-            {preset.catalogNumber}
-          </button>
-        ))}
-      </div>
-      <p className="status" role="status" aria-live="polite">
-        {message}
-      </p>
-      <article className="course-result">
-        <h3>
-          {username}&apos;s checklist ({checklist.length} courses)
-        </h3>
-        <div className="checklist-scroll">
-          <table className="checklist">
-            <thead>
-              <tr>
-                <th>Course</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th aria-label="Remove" />
-              </tr>
-            </thead>
-            <tbody>
-              {checklist.map((row) => (
-                <tr key={row.course_id}>
-                  <td className="code">
-                    {row.subject} {row.catalog_number}
-                  </td>
-                  <td>{row.title}</td>
-                  <td>
-                    <select
-                      className="status-select"
-                      value={row.status}
-                      disabled={isLoading}
-                      onChange={(event) => updateStatus(row, event.target.value)}
-                    >
-                      {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="remove"
-                      disabled={isLoading}
-                      onClick={() => removeCourse(row)}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </article>
-    </section>
-  );
-}
-
-// Feature R10: fetch the courses a user is eligible to take.
-function EligibleCoursesFeature({ dataVersion }) {
-  const [userId, setUserId] = useState(2);
+// Feature R10: fetch the courses a user is eligible to take. The student is
+// the one selected on the checklist (the "Student" dropdown in the main view).
+function EligibleCoursesFeature({ userId, dataVersion }) {
   const [courses, setCourses] = useState(null);
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -699,12 +261,13 @@ function EligibleCoursesFeature({ dataVersion }) {
     }
   }
 
-  // Once results are showing, keep them current when another feature edits the checklist.
+  // Once results are showing, keep them current when the student changes or
+  // the checklist is edited.
   useEffect(() => {
     if (courses !== null) {
       loadEligible(userId);
     }
-  }, [dataVersion]);
+  }, [userId, dataVersion]);
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -713,24 +276,20 @@ function EligibleCoursesFeature({ dataVersion }) {
 
   return (
     <section className="feature" aria-labelledby="feature-5">
-      <p className="eyebrow">Feature 5 · R10</p>
       <h2 id="feature-5" className="feature-title">Courses I am eligible to take</h2>
       <form className="search-form" onSubmit={handleSubmit}>
-        <UserSelect
-          value={userId}
-          onChange={(id) => {
-            setUserId(id);
-            setCourses(null);
-            setMessage('');
-          }}
-        />
+        <p className="feature-student">
+          Student: <strong>{USERS.find((user) => user.id === userId)?.username}</strong>
+        </p>
         <button type="submit" disabled={isLoading}>
           {isLoading ? 'Loading...' : 'Find eligible courses'}
         </button>
       </form>
-      <p className="status" role="status" aria-live="polite">
-        {message}
-      </p>
+      {message && (
+        <p className="status" role="status" aria-live="polite">
+          {message}
+        </p>
+      )}
       {courses && (
         <article className="course-result">
           <h3>
@@ -775,20 +334,28 @@ function App() {
   // features reload and stay in sync.
   const [dataVersion, setDataVersion] = useState(0);
   const onDataChange = () => setDataVersion((version) => version + 1);
+  // The student picked in the checklist's "Student" dropdown; Feature 5 uses it too.
+  const [userId, setUserId] = useState(USERS[0].id);
 
+  // The BCS checklist is the main view. Features 3 (R8) and 4 (R9) are used
+  // by the checklist itself; the other feature demos stay in the sidebar.
   return (
-    <main className="page-shell">
-      <section className="welcome-panel" aria-labelledby="page-title">
-        <p className="eyebrow">CS 348</p>
-        <h1 id="page-title">Course planner</h1>
-        <p className="intro">Each row below demonstrates one feature against the database.</p>
+    <div className="app-layout">
+      <main className="checklist-main">
+        <DegreeChecklist
+          users={USERS}
+          userId={userId}
+          onUserChange={setUserId}
+          dataVersion={dataVersion}
+          onDataChange={onDataChange}
+        />
+      </main>
+      <aside className="welcome-panel planner-sidebar" aria-label="Course planner features">
         <CourseSearchFeature />
         <RequisitesFeature />
-        <CompleteCourseFeature dataVersion={dataVersion} onDataChange={onDataChange} />
-        <ManageChecklistFeature dataVersion={dataVersion} onDataChange={onDataChange} />
-        <EligibleCoursesFeature dataVersion={dataVersion} />
-      </section>
-    </main>
+        <EligibleCoursesFeature userId={userId} dataVersion={dataVersion} />
+      </aside>
+    </div>
   );
 }
 

@@ -1,4 +1,7 @@
 import os
+import re
+import textwrap
+from pathlib import Path
 import pymysql
 from pymysql.cursors import DictCursor
 from dotenv import load_dotenv
@@ -379,6 +382,342 @@ def eligible_courses():
     for row in rows:
         row["units"] = float(row["units"])
     return jsonify({"courses": rows})
+
+
+# ---------------------------------------------------------------------------
+# End-to-end demo endpoints (NOT graded features).
+# These power the BCS checklist page. Each query template lives in e2e/*.sql
+# (the "Query template" comment); the rest of the file is a runnable example.
+# ---------------------------------------------------------------------------
+
+E2E_SQL_DIR = Path(__file__).resolve().parents[1] / "e2e"
+
+
+def e2e_sql(filename, label="Query template"):
+    """
+    Load a query from e2e/<filename>. A labeled comment block is the template
+    the app runs; ? placeholders become %s for pymysql. A file with no such
+    block (no parameters) contributes the statement after its header.
+    """
+    lines = (E2E_SQL_DIR / filename).read_text().splitlines()
+    marker = f"-- {label}:"
+    start = next((i + 1 for i, line in enumerate(lines) if line.startswith(marker)), None)
+    if start is None:
+        body = []
+        for line in lines:
+            if not body and (not line.strip() or line.startswith("--") or line.startswith("USE ")):
+                continue
+            body.append(line)
+        return "\n".join(body).strip()
+
+    collected = []
+    for line in lines[start:]:
+        if line.startswith("-- ===") or re.match(r"-- [A-Z][^:]{0,40}:\s*$", line):
+            break
+        if line.startswith("--"):
+            collected.append(line[2:])
+        elif not line.strip():
+            collected.append("")
+        else:
+            break
+    return textwrap.dedent("\n".join(collected)).strip().replace("?", "%s")
+
+
+# e2e/course-options.sql: courses for one checklist slot, given numeric
+# catalog ranges in one subject (e.g. CS 340-398; 440-489) and/or explicit
+# course codes (e.g. CS 115, CS 135, CS 145). The leading digits of
+# catalog_number are compared, so "499T" counts as 499 and "3XX" as 3.
+OPTIONS_SELECT_SQL = e2e_sql("course-options.sql")
+RANGE_CONDITION_SQL = e2e_sql("course-options.sql", "Range condition")
+
+
+def parse_code(code):
+    """
+    'cs 135' / 'CS135' -> ('CS', '135'); None if it does not look like a code.
+    """
+    match = re.fullmatch(r"\s*([A-Za-z]+)\s*([0-9][0-9A-Za-z]*)\s*", code or "")
+    if not match:
+        return None
+    return match.group(1).upper(), match.group(2).upper()
+
+
+@app.get("/api/e2e/courses/options")
+def e2e_course_options():
+    subject = (request.args.get("subject") or "").strip().upper()
+    conditions, params = [], []
+
+    for part in (request.args.get("ranges") or "").split(","):
+        bounds = part.strip().split("-")
+        if len(bounds) != 2 or not subject:
+            continue
+        try:
+            low, high = int(bounds[0]), int(bounds[1])
+        except ValueError:
+            continue
+        conditions.append(RANGE_CONDITION_SQL)
+        params += [subject, low, high]
+
+    codes = [parse_code(c) for c in (request.args.get("codes") or "").split(",")]
+    codes = [c for c in codes if c]
+    if codes:
+        conditions.append(
+            "(subject, catalog_number) IN (" + ", ".join(["(%s, %s)"] * len(codes)) + ")"
+        )
+        for code in codes:
+            params += list(code)
+
+    if not conditions:
+        return jsonify({"error": "Give at least one range (with subject) or course code."}), 400
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(OPTIONS_SELECT_SQL.format(conditions=" OR ".join(conditions)), params)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        row["units"] = float(row["units"])
+    return jsonify({"courses": rows})
+
+
+# e2e/course-suggest.sql: type-ahead search. The typed text is compared
+# against the course code with spaces removed ("psych10" matches PSYCH 101)
+# and, for 3+ characters, against the title. Exact code matches rank first,
+# then code-prefix matches, then title matches; shorter codes first within a
+# rank so "CS 1" lists CS 115 before CS 115xx-style variants.
+SUGGEST_SQL = e2e_sql("course-suggest.sql")
+
+
+def escape_like(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+@app.get("/api/e2e/courses/suggest")
+def e2e_course_suggest():
+    query = (request.args.get("q") or "").strip()
+    if not query:
+        return jsonify({"courses": []})
+
+    code = "".join(query.split()).upper()
+    prefix = escape_like(code) + "%"
+    # Placeholders follow course-suggest.sql: exact code, code prefix,
+    # code prefix again, whether to search titles, title pattern.
+    params = (code, prefix, prefix, len(query) >= 3, "%" + escape_like(query) + "%")
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(SUGGEST_SQL, params)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        row["units"] = float(row["units"])
+        del row["match_rank"]
+    return jsonify({"courses": rows})
+
+
+# e2e/validate-category.sql and e2e/validate-non-math.sql: check that a chosen
+# course fits a checklist slot. Each query returns one row (the course) with
+# an `ok` flag, or no row if the course does not exist.
+VALIDATE_CATEGORY_SQL = e2e_sql("validate-category.sql")
+VALIDATE_NON_MATH_SQL = e2e_sql("validate-non-math.sql")
+
+# e2e/validate-subject.sql: the two blank non-math lines must be in the
+# student's chosen Breadth and Depth subject (is_math picks the error message).
+VALIDATE_SUBJECT_SQL = e2e_sql("validate-subject.sql")
+
+# rule -> (query, error message for a course that does not fit).
+CATEGORY_NAMES = {
+    "HUMANITIES": "Humanities",
+    "SOCIAL_SCI": "Social Science",
+    "PURE_SCI": "Pure Science",
+    "PURE_APPLIED_SCI": "Pure or Applied Science",
+}
+NON_MATH_ERROR = (
+    "{code} is a math course. Non-math electives cannot be ACTSC, AMATH, CO, CS, "
+    "MATBUS, MATH, PMATH or STAT."
+)
+OTHER_RULES = {
+    "NON_MATH": (VALIDATE_NON_MATH_SQL, NON_MATH_ERROR),
+}
+
+
+@app.get("/api/e2e/courses/validate")
+def e2e_validate_course():
+    subject = (request.args.get("subject") or "").strip().upper()
+    catalog_number = (request.args.get("catalog_number") or "").strip().upper()
+    rule = (request.args.get("rule") or "").strip().upper()
+    expected = (request.args.get("expected_subject") or "").strip().upper()
+    known = rule in CATEGORY_NAMES or rule in OTHER_RULES or (rule == "SUBJECT" and expected)
+    if not subject or not catalog_number or not known:
+        return jsonify({"error": "subject, catalog_number and a known rule are required."}), 400
+
+    if rule == "SUBJECT":
+        sql, params = VALIDATE_SUBJECT_SQL, (expected, subject, catalog_number)
+        error = (
+            f"{{code}} is not a {expected} course (Breadth and Depth)"
+        )
+    elif rule in CATEGORY_NAMES:
+        name = CATEGORY_NAMES[rule]
+        sql, params = VALIDATE_CATEGORY_SQL, (rule, subject, catalog_number)
+        error = f"{{code}} is not a {name} course ({{subject}} is not on the {name} subject list)."
+    else:
+        sql, error = OTHER_RULES[rule]
+        params = (subject, catalog_number)
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            row = cur.fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        return jsonify({"valid": False, "message": f"{subject} {catalog_number} was not found."}), 404
+    if row["ok"]:
+        return jsonify({"valid": True, "message": ""})
+    code = f"{subject} {catalog_number}"
+    if row.get("is_math"):
+        error = NON_MATH_ERROR
+    return jsonify({"valid": False, "message": error.format(code=code, subject=subject)})
+
+
+# e2e/depth-subjects.sql: subjects a student can pick as their Breadth and
+# Depth subject: every non-math subject with courses, minus co-op/admin ones,
+# with the breadth categories each belongs to.
+DEPTH_SUBJECTS_SQL = e2e_sql("depth-subjects.sql")
+
+
+@app.get("/api/e2e/subjects/depth")
+def e2e_depth_subjects():
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(DEPTH_SUBJECTS_SQL)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        row["categories"] = row["categories"].split(",") if row["categories"] else []
+    return jsonify({"subjects": rows})
+
+
+# e2e/checklist-details.sql: the checklist with what the checklist page needs
+# to place each course in a slot: units, whether the subject is a math
+# subject, and the breadth categories its subject belongs to.
+CHECKLIST_DETAILS_SQL = e2e_sql("checklist-details.sql")
+
+
+@app.get("/api/e2e/checklist")
+def e2e_checklist_details():
+    user_id = request.args.get("user_id", type=int)
+    if user_id is None:
+        return jsonify({"error": "user_id is required."}), 400
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(CHECKLIST_DETAILS_SQL, (user_id,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        row["units"] = float(row["units"])
+        row["is_math"] = bool(row["is_math"])
+        row["categories"] = row["categories"].split(",") if row["categories"] else []
+    return jsonify({"checklist": rows})
+
+
+# e2e/enriched-alternatives.sql: for checklist courses like CS 241, find the
+# enriched alternative (CS 241E) when it exists, so the checklist can offer
+# either. One row per pair, with both courses' details.
+ENRICHED_SQL = e2e_sql("enriched-alternatives.sql")
+
+
+@app.get("/api/e2e/courses/enriched")
+def e2e_enriched_alternatives():
+    codes = [parse_code(c) for c in (request.args.get("codes") or "").split(",")]
+    codes = [c for c in codes if c]
+    if not codes:
+        return jsonify({"alternatives": {}})
+
+    codes_in = "(base.subject, base.catalog_number) IN (" + ", ".join(["(%s, %s)"] * len(codes)) + ")"
+    params = [part for code in codes for part in code]
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(ENRICHED_SQL.format(codes_in=codes_in), params)
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    # base code -> [base course, enriched course(s)]
+    alternatives = {}
+    for row in rows:
+        base_code = f"{row['subject']} {row['base_catalog_number']}"
+        group = alternatives.setdefault(base_code, [{
+            "course_id": row["base_course_id"],
+            "subject": row["subject"],
+            "catalog_number": row["base_catalog_number"],
+            "title": row["base_title"],
+            "units": float(row["base_units"]),
+        }])
+        group.append({
+            "course_id": row["course_id"],
+            "subject": row["subject"],
+            "catalog_number": row["catalog_number"],
+            "title": row["title"],
+            "units": float(row["units"]),
+        })
+    return jsonify({"alternatives": alternatives})
+
+
+# e2e/replace-course.sql: swap the course in one checklist row for another
+# (e.g. CS 145 -> CS 135 in the "CS 1[134]5" slot), keeping its status.
+# One UPDATE, so the user never has neither or both courses on the checklist.
+REPLACE_COURSE_SQL = e2e_sql("replace-course.sql")
+
+
+@app.post("/api/e2e/checklist/replace")
+def e2e_replace_course():
+    values = read_body("user_id", "course_id", "subject", "catalog_number")
+    if values is None:
+        return jsonify({"error": "user_id, course_id, subject and catalog number are required."}), 400
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT course_id FROM Course WHERE subject = %s AND catalog_number = %s",
+                (values["subject"], values["catalog_number"]),
+            )
+            if cur.fetchone() is None:
+                return jsonify({"message": "Course not found"}), 404
+            try:
+                changed = cur.execute(
+                    REPLACE_COURSE_SQL,
+                    (values["subject"], values["catalog_number"], values["user_id"], values["course_id"]),
+                )
+                conn.commit()
+            except pymysql.err.IntegrityError as err:
+                conn.rollback()
+                if err.args[0] == 1062:
+                    return jsonify({"message": "This course is already on your checklist."}), 409
+                raise
+    finally:
+        conn.close()
+
+    if changed == 0:
+        return jsonify({"message": "The course being replaced is not on your checklist."}), 404
+    return jsonify({"message": "Course replaced."})
 
 
 if __name__ == "__main__":
