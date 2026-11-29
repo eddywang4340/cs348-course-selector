@@ -69,7 +69,7 @@ function CourseSearchFeature() {
         </button>
       </form>
       {message && (
-        <p className="status" role="status" aria-live="polite">
+        <p className="status error" role="alert">
           {message}
         </p>
       )}
@@ -201,7 +201,7 @@ function RequisitesFeature() {
         </button>
       </form>
       {message && (
-        <p className="status" role="status" aria-live="polite">
+        <p className="status error" role="alert">
           {message}
         </p>
       )}
@@ -286,7 +286,7 @@ function EligibleCoursesFeature({ userId, dataVersion }) {
         </button>
       </form>
       {message && (
-        <p className="status" role="status" aria-live="polite">
+        <p className="status error" role="alert">
           {message}
         </p>
       )}
