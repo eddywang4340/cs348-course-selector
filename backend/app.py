@@ -221,6 +221,29 @@ ADD_SQL = """
       AND c.catalog_number = %s
 """
 
+LOCK_USER_SQL = "SELECT user_id FROM `User` WHERE user_id = %s FOR UPDATE"
+
+ANTIREQ_CONFLICT_SQL = """
+    SELECT c_anti.subject, c_anti.catalog_number
+    FROM Course c
+    JOIN Antireq a ON a.course_id = c.course_id
+    JOIN Checklist ch ON ch.user_id = %s
+      AND ch.course_id = a.antireq_course_id
+      AND ch.status IN ('in_progress', 'completed')
+    JOIN Course c_anti ON c_anti.course_id = ch.course_id
+    WHERE c.subject = %s AND c.catalog_number = %s
+    UNION ALL
+    SELECT c_anti.subject, c_anti.catalog_number
+    FROM Course c
+    JOIN Antireq a ON a.antireq_course_id = c.course_id
+    JOIN Checklist ch ON ch.user_id = %s
+      AND ch.course_id = a.course_id
+      AND ch.status IN ('in_progress', 'completed')
+    JOIN Course c_anti ON c_anti.course_id = ch.course_id
+    WHERE c.subject = %s AND c.catalog_number = %s
+    LIMIT 1
+"""
+
 UPDATE_STATUS_SQL = """
     UPDATE Checklist
     SET status = %s
@@ -273,6 +296,34 @@ def add_to_checklist():
     try:
         with conn.cursor() as cur:
             try:
+                if values["status"] in ("in_progress", "completed"):
+                    # Lock the user's row to serialize concurrent checklist writes
+                    # for this user and prevent anti-requisite write skew.
+                    cur.execute(LOCK_USER_SQL, (values["user_id"],))
+                    cur.execute(
+                        ANTIREQ_CONFLICT_SQL,
+                        (
+                            values["user_id"],
+                            values["subject"],
+                            values["catalog_number"],
+                            values["user_id"],
+                            values["subject"],
+                            values["catalog_number"],
+                        ),
+                    )
+                    conflict = cur.fetchone()
+                    if conflict is not None:
+                        conn.rollback()
+                        return jsonify(
+                            {
+                                "message": (
+                                    f"Cannot add {values['subject']} {values['catalog_number']}: "
+                                    f"anti-requisite {conflict['subject']} {conflict['catalog_number']} "
+                                    "is already completed or in progress."
+                                )
+                            }
+                        ), 409
+
                 inserted = cur.execute(
                     ADD_SQL,
                     (values["user_id"], values["status"], values["subject"], values["catalog_number"]),

@@ -1,0 +1,50 @@
+======================================================================
+R11a: WITHOUT FIX — Write Skew on Anti-requisite Pair (CS 360 & CS 365)
+======================================================================
+
+[Session 1] BEGIN; -- check anti-reqs for CS 360 (11429)
+(Empty set — 0 conflicts, CS 360 is eligible)
+
+[Session 2] BEGIN; -- check anti-reqs for CS 365 (11430)
+(Empty set — 0 conflicts, CS 365 is eligible)
+
+[Session 1] INSERT CS 360 (11429) as 'in_progress'; COMMIT;
+
+[Session 2] INSERT CS 365 (11430) as 'in_progress'; COMMIT;
+
+[Final State after R11a (WRONG: both anti-requisites are in_progress!)]
++-----------+---------+----------------+-------------+
+| course_id | subject | catalog_number | status      |
++-----------+---------+----------------+-------------+
+|     11429 | CS      | 360            | in_progress |
+|     11430 | CS      | 365            | in_progress |
+
+======================================================================
+R11b: WITH FIX — SELECT ... FOR UPDATE on User(user_id = 1)
+======================================================================
+
+[Session 1] BEGIN; SELECT user_id FROM `User` WHERE user_id = 1 FOR UPDATE;
+[Session 1] Anti-req check for CS 360 (11429):
+(Empty set — 0 conflicts, CS 360 is eligible)
+
+[Session 2] BEGIN; SELECT user_id FROM `User` WHERE user_id = 1 FOR UPDATE; (BLOCKS!)
+[Session 1] INSERT CS 360 (11429) as 'in_progress'; COMMIT; (releases lock)
+
+[Session 2] Unblocked! Anti-req check for CS 365 (11430) now sees conflict:
++-----------+---------+----------------+-------------+
+| course_id | subject | catalog_number | status      |
++-----------+---------+----------------+-------------+
+|     11429 | CS      | 360            | in_progress |
+[Session 2] ROLLBACK; (rejects adding CS 365)
+
+[Final State after R11b (CORRECT: only CS 360 is in_progress)]
++-----------+---------+----------------+-------------+
+| course_id | subject | catalog_number | status      |
++-----------+---------+----------------+-------------+
+|     11429 | CS      | 360            | in_progress |
+
+======================================================================
+R11c: TIMING COMPARISON (200 ms overlap window between read and commit)
+======================================================================
+Without fix (R11a): Session 1 = 230.24 ms | Session 2 = 210.24 ms (no blocking, WRITE SKEW)
+With fix    (R11b): Session 1 = 238.98 ms | Session 2 = 215.22 ms (blocked 211.40 ms on User row lock, CORRECT)
