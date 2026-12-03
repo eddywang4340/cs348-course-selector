@@ -5585,3 +5585,17 @@ INSERT INTO Prereq (course_id, prereq_course_id, alt_group) VALUES
 (19318, 16787, 16787),
 (19322, 19190, 19190);
 
+-- An enriched course (same subject, catalog number + 'E') has the same
+-- prerequisites as its base course. Insert only the rows it does not
+-- already have. CS 246E gets CS 136 and CS 245. CS 240E, CS 241E, and
+-- CS 251E pick up the alternatives their base courses already list.
+INSERT INTO Prereq (course_id, prereq_course_id, alt_group)
+SELECT alt.course_id, p.prereq_course_id, p.alt_group
+FROM Course base
+JOIN Course alt ON alt.subject = base.subject
+               AND alt.catalog_number = CONCAT(base.catalog_number, 'E')
+JOIN Prereq p ON p.course_id = base.course_id
+WHERE NOT EXISTS (SELECT 1 FROM Prereq existing
+                  WHERE existing.course_id = alt.course_id
+                    AND existing.prereq_course_id = p.prereq_course_id);
+

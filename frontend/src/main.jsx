@@ -5,8 +5,8 @@ import DegreeChecklist from './checklist/DegreeChecklist.jsx';
 
 // Feature R6: search a course by subject and catalog number.
 function CourseSearchFeature() {
-  const [subject, setSubject] = useState('CS');
-  const [catalogNumber, setCatalogNumber] = useState('348');
+  const [subject, setSubject] = useState('');
+  const [catalogNumber, setCatalogNumber] = useState('');
   const [course, setCourse] = useState(null);
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -128,8 +128,8 @@ function CourseList({ courses, emptyText }) {
 }
 
 function RequisitesFeature() {
-  const [subject, setSubject] = useState('CS');
-  const [catalogNumber, setCatalogNumber] = useState('246');
+  const [subject, setSubject] = useState('');
+  const [catalogNumber, setCatalogNumber] = useState('');
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
