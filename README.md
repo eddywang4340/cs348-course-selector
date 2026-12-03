@@ -75,6 +75,7 @@ The project's schema lives in a single local MySQL database, `CoursePlanner`. `d
 - `database/seed-production-prereqs.sql` fills `Prereq`
 - `database/seed-production-coreqs.sql` fills `Coreq`
 - `database/seed-production-antireqs.sql` fills `Antireq`
+- `database/seed-production-sample-courses.sql` replaces the 11 sample courses' descriptions, prerequisites and co-requisites with the UW calendar's
 - `database/seed-production-user.sql` fills `User` and `Checklist`
 
 ### Prerequisites

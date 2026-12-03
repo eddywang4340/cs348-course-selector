@@ -59,6 +59,9 @@ run_mysql < "$DB_DIR/seed-production-coreqs.sql"
 log "Seeding production anti-requisites..."
 run_mysql < "$DB_DIR/seed-production-antireqs.sql"
 
+log "Replacing sample course descriptions and requisites with calendar data..."
+run_mysql < "$DB_DIR/seed-production-sample-courses.sql"
+
 log "Seeding production user and checklist..."
 run_mysql < "$DB_DIR/seed-production-user.sql"
 
