@@ -163,4 +163,43 @@ WHERE c.course_id = 5
         AND mine.status IN ('completed', 'in_progress')
   );
 
+SELECT '--- Plausible wrong query 2 (NULL handling: drops NULL min_term) ---' AS label;
+SELECT c.course_id, c.subject, c.catalog_number, c.title, c.units, c.min_term
+FROM Course c
+JOIN `User` u ON u.user_id = 1
+WHERE c.course_id = 5
+  AND c.min_term <= u.next_study_term
+  AND NOT EXISTS (
+      SELECT 1 FROM Prereq p
+      WHERE p.course_id = c.course_id
+        AND NOT EXISTS (
+            SELECT 1 FROM Prereq alt
+            JOIN Checklist done ON done.user_id = u.user_id
+                               AND done.course_id = alt.prereq_course_id
+                               AND done.status IN ('completed', 'in_progress')
+            WHERE alt.course_id = p.course_id
+              AND alt.alt_group = p.alt_group
+        )
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM Checklist mine
+      WHERE mine.user_id = u.user_id
+        AND mine.course_id = c.course_id
+        AND mine.status IN ('completed', 'in_progress')
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM Antireq a
+      JOIN Checklist taken ON taken.user_id = u.user_id
+                          AND taken.course_id = a.antireq_course_id
+                          AND taken.status IN ('completed', 'in_progress')
+      WHERE a.course_id = c.course_id
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM Antireq a
+      JOIN Checklist taken ON taken.user_id = u.user_id
+                          AND taken.course_id = a.course_id
+                          AND taken.status IN ('completed', 'in_progress')
+      WHERE a.antireq_course_id = c.course_id
+  );
+
 SELECT '========== done ==========' AS section;
